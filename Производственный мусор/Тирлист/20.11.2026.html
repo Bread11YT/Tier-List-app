@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<title>Тир-лист</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@600;700&display=swap">
+<style>
+/* Layout: one column. Title, five tier rows (label left, cards right), unsorted pool below, trash bar while dragging. */
+:root {
+  --bg: #eceff5;
+  --surface: #ffffff;
+  --fg: #161a24;
+  --muted: #5b6377;
+  --line: #d3d8e4;
+  --accent: #3a49c8;
+  --accent-fg: #ffffff;
+  --tile: #e3e7f6;
+  --danger: #c8333f;
+  --tier-s: #ff6b6b;
+  --tier-a: #ffa94d;
+  --tier-b: #ffd84d;
+  --tier-c: #8ce07a;
+  --tier-d: #6ec6ff; --tier-e: #b69cff; --tier-f: #ff9ad5; --tier-g: #5fd8c4; --tier-h: #c5c9d6;
+  --tier-fg: #14171f;
+  --font-display: "Unbounded", "Onest", system-ui, sans-serif;
+  --font-body: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11131a; --surface: #1a1d27; --fg: #e8eaf1; --muted: #9aa2b6; --line: #2b3042;
+    --accent: #8f9cff; --accent-fg: #11131a; --tile: #2a3047; --danger: #ff7a85;
+    --tier-s: #e5555a; --tier-a: #e8913a; --tier-b: #e6c53c; --tier-c: #6fc45f; --tier-d: #55aee6; --tier-e: #9c7fe6; --tier-f: #e374b8; --tier-g: #3fbfa9; --tier-h: #8a90a6;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11131a; --surface: #1a1d27; --fg: #e8eaf1; --muted: #9aa2b6; --line: #2b3042;
+  --accent: #8f9cff; --accent-fg: #11131a; --tile: #2a3047; --danger: #ff7a85;
+  --tier-s: #e5555a; --tier-a: #e8913a; --tier-b: #e6c53c; --tier-c: #6fc45f; --tier-d: #55aee6; --tier-e: #9c7fe6; --tier-f: #e374b8; --tier-g: #3fbfa9; --tier-h: #8a90a6;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.4;
+  padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 920px; margin: 0 auto; display: flex; flex-direction: column; gap: 20px; }
+
+header { display: flex; flex-direction: column; gap: 6px; }
+.lists-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+.lists-bar select {
+  flex: 1 1 200px; min-width: 0; font: inherit; font-weight: 600; color: var(--fg); background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px;
+}
+.lists-bar select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lists-bar button:disabled { opacity: .45; cursor: default; }
+.title-input {
+  font-family: var(--font-display); font-weight: 700; font-size: clamp(22px, 5vw, 32px);
+  background: transparent; color: var(--fg); border: 0; border-bottom: 2px solid transparent;
+  padding: 4px 0; width: 100%; min-width: 0; border-radius: 0;
+}
+.title-input:hover { border-bottom-color: var(--line); }
+.title-input:focus { outline: none; border-bottom-color: var(--accent); }
+.hint { color: var(--muted); margin: 0; max-width: 62ch; }
+
+.tiers { display: flex; flex-direction: column; gap: 6px; }
+.tier {
+  display: grid; grid-template-columns: 112px minmax(0, 1fr);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+}
+.tier-label { background: var(--c); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 6px; }
+.tier-name { resize: none; overflow: hidden; display: block; line-height: 1.15; white-space: normal; overflow-wrap: anywhere; font-size: 22px; }
+.tier-tools { display: flex; gap: 6px; }
+.tier-tools button {
+  width: 26px; height: 26px; padding: 0; border-radius: 50%; font-size: 15px; line-height: 1; font-weight: 600;
+  border: 1px solid rgba(0, 0, 0, .35); background: rgba(255, 255, 255, .5); color: var(--tier-fg);
+}
+.tier-tools button:hover { background: rgba(255, 255, 255, .85); border-color: rgba(0, 0, 0, .6); }
+.tier-tools button:disabled { opacity: .35; cursor: default; }
+.add-tier { align-self: flex-start; border-style: dashed; color: var(--muted); font-weight: 500; }
+.add-tier:disabled { opacity: .5; cursor: default; }
+.drop-hint { margin: 0; color: var(--muted); font-size: 13px; }
+.note { display: flex; align-items: flex-start; gap: 6px; }
+.note[hidden] { display: none; }
+.note p { flex: 1; min-width: 0; }
+.note-close {
+  flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  color: var(--muted); font-size: 20px; line-height: 1; font-weight: 400;
+}
+.note-close:hover { background: var(--tile); color: var(--fg); border: 0; }
+body.filedrag .pool-card { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.tier-name {
+  width: 100%; min-width: 0; text-align: center; background: transparent; border: 0; border-radius: 4px;
+  font-family: var(--font-display); font-weight: 700; font-size: 22px; color: var(--tier-fg); padding: 4px 0;
+}
+.tier-name:focus { outline: 2px solid var(--tier-fg); outline-offset: -2px; }
+
+.zone {
+  display: flex; flex-wrap: wrap; align-content: flex-start; gap: 6px; padding: 6px;
+  min-height: 92px; position: relative; transition: background-color .12s;
+}
+.zone:empty::before {
+  content: attr(data-empty); color: var(--muted); font-size: 13px; align-self: center; padding: 0 8px;
+}
+.zone.over { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+
+.item {
+  width: 80px; height: 80px; flex: none; border-radius: 6px; background: var(--tile) center / cover no-repeat;
+  border: 1px solid var(--line); display: flex; align-items: center; justify-content: center;
+  text-align: center; padding: 4px; font-weight: 600; font-size: 13px; line-height: 1.15; overflow: hidden;
+  overflow-wrap: break-word; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none;
+}
+.item.has-img { padding: 0; }
+.item.has-text { width: auto; min-width: 80px; max-width: min(200px, 100%); padding: 4px 10px; }
+.item.is-drag { opacity: .35; }
+.item.ghost {
+  position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; opacity: .95; cursor: grabbing;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, .28); transform-origin: center;
+}
+
+.pool-card {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 8px;
+  display: flex; flex-direction: column; gap: 12px; padding: 14px;
+}
+.pool-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.pool-head h2 { margin: 0; font-family: var(--font-display); font-size: 15px; font-weight: 600; }
+.count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.pool .zone { padding: 0; min-height: 92px; border-radius: 6px; }
+
+form.add { display: flex; gap: 8px; flex-wrap: wrap; }
+form.add input[type="text"] {
+  flex: 1 1 200px; min-width: 0; font: inherit; color: var(--fg); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 9px 12px;
+}
+form.add input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+button, .filebtn {
+  font: inherit; font-weight: 600; cursor: pointer; border-radius: 6px; padding: 9px 14px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg);
+}
+button:hover, .filebtn:hover { border-color: var(--accent); }
+button:focus-visible, .filebtn:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+button.armed { background: var(--danger); color: #fff; border-color: var(--danger); }
+.filebtn { display: inline-flex; align-items: center; }
+.filebtn input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+
+.footer-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.footer-actions button { font-weight: 500; color: var(--muted); }
+
+.trash {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: none;
+  padding: 16px max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  background: color-mix(in srgb, var(--danger) 16%, var(--bg)); border-top: 2px dashed var(--danger);
+  color: var(--danger); font-weight: 600; text-align: center;
+}
+body.dragging .trash { display: block; }
+.trash.over { background: var(--danger); color: #fff; }
+body.dragging { cursor: grabbing; }
+
+.share-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.view-title { display: none; margin: 0; font-family: var(--font-display); font-weight: 700; font-size: clamp(22px, 5vw, 32px); overflow-wrap: anywhere; }
+.exit-view {
+  display: none; position: fixed; z-index: 60; right: max(16px, env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px)); opacity: 0; pointer-events: none; transition: opacity .2s;
+  background: var(--surface); box-shadow: 0 4px 14px rgba(0, 0, 0, .25);
+}
+.exit-view.show { opacity: 1; pointer-events: auto; }
+body.view-mode .exit-view { display: block; }
+body.view-mode header, body.view-mode .add-tier, body.view-mode .pool-card,
+body.view-mode .footer-actions, body.view-mode .tier-tools { display: none; }
+body.view-mode .view-title { display: block; }
+body.view-mode .item { pointer-events: none; cursor: default; }
+body.view-mode .tier-name { pointer-events: none; }
+body.view-mode .zone:empty::before { content: ""; }
+
+.shot {
+  position: fixed; inset: 0; z-index: 100; background: rgba(8, 10, 16, .9); display: flex; flex-direction: column;
+  align-items: center; gap: 12px;
+  padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+.shot img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; border-radius: 6px; }
+.shot p { margin: 0; color: #c9cedb; font-size: 13px; text-align: center; }
+.shot .actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+
+@media (max-width: 520px) {
+  .tier { grid-template-columns: 84px minmax(0, 1fr); }
+  .tier-name { font-size: 18px; }
+  .item { width: 68px; height: 68px; font-size: 12px; }
+  .item.has-text { width: auto; min-width: 68px; max-width: min(150px, 100%); padding: 4px 8px; }
+  .zone { min-height: 80px; }
+}
+@media (prefers-reduced-motion: reduce) { .zone { transition: none; } }
+html { color-scheme: light; }
+body { margin: 0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="lists-bar">
+      <select id="listSelect" aria-label="Мои тир-листы"></select>
+      <button type="button" id="newList">+ Новый лист</button>
+      <button type="button" id="themeBtn">Тема: авто</button>
+      <button type="button" id="delList">Удалить лист</button>
+    </div>
+    <input id="title" class="title-input" type="text" maxlength="60" aria-label="Название тир-листа">
+    <div class="note" data-note="intro">
+      <p class="hint">Перетаскивайте карточки по рядам. Ряды можно добавлять, удалять, переименовывать и перекрашивать. Лишнюю карточку перетащите в корзину внизу экрана. Примеры можно убрать кнопкой «Очистить». Все листы хранятся на этом устройстве.</p>
+      <button type="button" class="note-close" aria-label="Скрыть подсказку" title="Скрыть">×</button>
+    </div>
+    <div class="share-bar">
+      <button type="button" class="primary" id="viewBtn">Только тир-лист</button>
+      <button type="button" id="shotBtn">Сохранить картинкой</button>
+    </div>
+  </header>
+
+  <h1 class="view-title" id="viewTitle"></h1>
+  <div id="tiers" class="tiers"></div>
+  <button type="button" class="add-tier" id="addTier">+ Добавить ряд</button>
+
+  <section class="pool-card">
+    <div class="pool-head">
+      <h2>Не распределено</h2>
+      <span class="count" id="count"></span>
+    </div>
+    <form class="add" id="addForm">
+      <input id="newText" type="text" maxlength="40" placeholder="Название карточки" autocomplete="off" aria-label="Название новой карточки">
+      <button class="primary" type="submit" id="addBtn">Добавить</button>
+      <label class="filebtn">Загрузить картинки
+        <input id="files" type="file" accept="image/*" multiple>
+      </label>
+    </form>
+    <div class="note" data-note="images">
+      <p class="drop-hint">Картинки можно перетащить файлами прямо на эту карточку или вставить из буфера обмена. Они обрежутся до квадрата.</p>
+      <button type="button" class="note-close" aria-label="Скрыть подсказку" title="Скрыть">×</button>
+    </div>
+    <div id="pool" class="zone" data-zone="pool" data-empty="Здесь появятся новые карточки"></div>
+  </section>
+
+  <div class="footer-actions">
+    <button type="button" id="clearBtn">Очистить</button>
+    <button type="button" id="resetBtn">Вернуть примеры</button>
+  </div>
+</div>
+
+<button type="button" class="exit-view" id="exitView" aria-label="Выйти из режима просмотра">Выйти</button>
+
+<div class="trash" id="trash" data-zone="trash">Отпустите здесь, чтобы удалить</div>
+
+<script>
+(function () {
+  var KEY = 'tierlist-v2';
+  var COLORS = ['var(--tier-s)', 'var(--tier-a)', 'var(--tier-b)', 'var(--tier-c)', 'var(--tier-d)', 'var(--tier-e)', 'var(--tier-f)', 'var(--tier-g)', 'var(--tier-h)'];
+  var LETTERS = ['S', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I'];
+  var MAX_TIERS = 10;
+
+  function sample() {
+    var names = ['Пицца', 'Суши', 'Борщ', 'Пельмени', 'Шаурма', 'Плов', 'Блины', 'Оливье', 'Хинкали', 'Рамен', 'Окрошка', 'Холодец'];
+    var items = {}, ids = [];
+    names.forEach(function (n, i) { var id = 'i' + i; items[id] = { text: n }; ids.push(id); });
+    return {
+      title: 'Мой тир-лист',
+      next: names.length,
+      items: items,
+      nextTier: 5,
+      tiers: LETTERS.slice(0, 5).map(function (n, i) {
+        return { id: 't' + i, name: n, color: i, items: i === 0 ? ['i0', 'i1'] : i === 1 ? ['i2', 'i3', 'i8'] : i === 2 ? ['i4', 'i5', 'i9'] : i === 3 ? ['i6', 'i7'] : [] };
+      }),
+      pool: ['i10', 'i11']
+    };
+  }
+
+  function blank() {
+    return {
+      title: 'Новый тир-лист', next: 0, nextTier: 5, items: {}, pool: [],
+      tiers: LETTERS.slice(0, 5).map(function (n, i) { return { id: 't' + i, name: n, color: i, items: [] }; })
+    };
+  }
+
+  function normalize(st) {
+    st.nextTier = st.nextTier || 100;
+    st.next = st.next || 1000;
+    st.tiers.forEach(function (t, i) { if (typeof t.color !== 'number') t.color = i; });
+    return st;
+  }
+
+  var store = null;
+  try { store = JSON.parse(localStorage.getItem(KEY)); } catch (e) { store = null; }
+  if (!store || !store.order || !store.order.length || !store.lists) {
+    var old = null;
+    try { old = JSON.parse(localStorage.getItem('tierlist-v1')); } catch (e) { old = null; }
+    if (!old || !old.tiers || !old.tiers.length) old = sample();
+    store = { current: 'l1', order: ['l1'], lists: { l1: old }, nextList: 2 };
+  }
+  store.order = store.order.filter(function (id) { return store.lists[id] && store.lists[id].tiers && store.lists[id].tiers.length; });
+  if (!store.order.length) { store.lists.l1 = sample(); store.order = ['l1']; store.current = 'l1'; }
+  if (!store.lists[store.current]) store.current = store.order[0];
+  store.nextList = store.nextList || 100;
+  store.order.forEach(function (id) { normalize(store.lists[id]); });
+  var state = store.lists[store.current];
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(store)); } catch (e) { /* storage unavailable */ }
+  }
+
+  var tiersEl = document.getElementById('tiers');
+  var poolEl = document.getElementById('pool');
+  var trashEl = document.getElementById('trash');
+  var titleEl = document.getElementById('title');
+  var countEl = document.getElementById('count');
+
+  function makeItem(id) {
+    var data = state.items[id];
+    var el = document.createElement('div');
+    el.className = 'item';
+    el.dataset.id = id;
+    if (data.img) {
+      el.classList.add('has-img');
+      el.style.backgroundImage = 'url(' + data.img + ')';
+      el.title = data.text || '';
+    } else {
+      el.classList.add('has-text');
+      el.textContent = data.text;
+      var longest = data.text.split(/\s+/).reduce(function (m, w) { return Math.max(m, w.length); }, 0);
+      if (longest > 18) el.style.fontSize = '10px';
+      else if (longest > 13) el.style.fontSize = '11px';
+    }
+    return el;
+  }
+
+  function renderLists() {
+    var sel = document.getElementById('listSelect');
+    sel.innerHTML = '';
+    store.order.forEach(function (id) {
+      var o = document.createElement('option');
+      o.value = id;
+      o.textContent = store.lists[id].title || 'Без названия';
+      sel.appendChild(o);
+    });
+    sel.value = store.current;
+    document.getElementById('delList').disabled = store.order.length <= 1;
+  }
+
+  function openList(id) {
+    store.current = id;
+    state = store.lists[id];
+    save(); render();
+  }
+
+  function render() {
+    renderLists();
+    titleEl.value = state.title;
+    tiersEl.innerHTML = '';
+    state.tiers.forEach(function (t, i) {
+      var row = document.createElement('div');
+      row.className = 'tier';
+      var label = document.createElement('div');
+      label.className = 'tier-label';
+      label.style.setProperty('--c', COLORS[t.color % COLORS.length]);
+      var input = document.createElement('textarea');
+      input.className = 'tier-name';
+      input.rows = 1;
+      input.maxLength = 30;
+      input.value = t.name;
+      input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); } });
+      input.setAttribute('aria-label', 'Название ряда ' + (i + 1));
+      input.addEventListener('input', function () {
+        t.name = input.value.replace(/\n/g, ' '); fitName(input); save();
+      });
+      label.appendChild(input);
+      var tools = document.createElement('div');
+      tools.className = 'tier-tools';
+      var colorBtn = document.createElement('button');
+      colorBtn.type = 'button'; colorBtn.textContent = '◐';
+      colorBtn.title = 'Сменить цвет'; colorBtn.setAttribute('aria-label', 'Сменить цвет ряда ' + t.name);
+      colorBtn.addEventListener('click', function () {
+        syncFromDom(); t.color = (t.color + 1) % COLORS.length; save(); render();
+      });
+      var delBtn = document.createElement('button');
+      delBtn.type = 'button'; delBtn.textContent = '×';
+      delBtn.title = 'Удалить ряд (карточки вернутся вниз)'; delBtn.setAttribute('aria-label', 'Удалить ряд ' + t.name);
+      delBtn.disabled = state.tiers.length <= 1;
+      delBtn.addEventListener('click', function () {
+        syncFromDom();
+        state.pool = state.pool.concat(t.items);
+        state.tiers.splice(i, 1);
+        save(); render();
+      });
+      tools.appendChild(colorBtn); tools.appendChild(delBtn);
+      label.appendChild(tools);
+      var zone = document.createElement('div');
+      zone.className = 'zone';
+      zone.dataset.zone = 'tier:' + i;
+      zone.dataset.empty = 'Перетащите сюда';
+      t.items.forEach(function (id) { if (state.items[id]) zone.appendChild(makeItem(id)); });
+      row.appendChild(label);
+      row.appendChild(zone);
+      tiersEl.appendChild(row);
+      fitName(input);
+    });
+    poolEl.innerHTML = '';
+    state.pool.forEach(function (id) { if (state.items[id]) poolEl.appendChild(makeItem(id)); });
+    updateCount();
+    document.getElementById('addTier').disabled = state.tiers.length >= MAX_TIERS;
+  }
+
+  function fitName(el) {
+    var narrow = window.matchMedia('(max-width: 520px)').matches;
+    var longest = el.value.split(/\s+/).reduce(function (m, w) { return Math.max(m, w.length); }, 0);
+    var size = longest > 12 ? 11 : longest > 9 ? 13 : longest > 6 ? 15 : longest > 3 ? (narrow ? 17 : 19) : (narrow ? 18 : 22);
+    el.style.fontSize = size + 'px';
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 'px';
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('.tier-name'), fitName);
+  });
+
+  function updateCount() {
+    var n = state.pool.length;
+    countEl.textContent = n ? n + ' шт.' : '';
+  }
+
+  function syncFromDom() {
+    function ids(zone) {
+      return Array.prototype.map.call(zone.querySelectorAll(':scope > .item'), function (el) { return el.dataset.id; });
+    }
+    var zones = tiersEl.querySelectorAll('.zone');
+    state.tiers.forEach(function (t, i) { t.items = ids(zones[i]); });
+    state.pool = ids(poolEl);
+  }
+
+  function addItem(data) {
+    var id = 'i' + (state.next++);
+    state.items[id] = data;
+    state.pool.push(id);
+  }
+
+  /* ---------- add ---------- */
+  document.getElementById('addForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var input = document.getElementById('newText');
+    var text = input.value.trim();
+    if (!text) { input.focus(); return; }
+    addItem({ text: text });
+    input.value = '';
+    save(); render(); input.focus();
+  });
+
+  function readImage(file) {
+    return new Promise(function (resolve) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          var S = 160, c = document.createElement('canvas');
+          c.width = S; c.height = S;
+          var side = Math.min(img.width, img.height);
+          var sx = (img.width - side) / 2, sy = (img.height - side) / 2;
+          c.getContext('2d').drawImage(img, sx, sy, side, side, 0, 0, S, S);
+          resolve(c.toDataURL('image/jpeg', 0.82));
+        };
+        img.onerror = function () { resolve(null); };
+        img.src = fr.result;
+      };
+      fr.onerror = function () { resolve(null); };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function addFiles(list) {
+    var files = Array.prototype.filter.call(list || [], function (f) { return /^image\//.test(f.type); });
+    if (!files.length) return;
+    syncFromDom();
+    Promise.all(files.map(readImage)).then(function (urls) {
+      files.forEach(function (f, i) {
+        if (urls[i]) addItem({ text: (f.name || 'Картинка').replace(/\.[^.]+$/, ''), img: urls[i] });
+      });
+      save(); render();
+    });
+  }
+
+  document.getElementById('files').addEventListener('change', function (e) {
+    addFiles(e.target.files);
+    e.target.value = '';
+  });
+  window.addEventListener('dragover', function (e) {
+    if (e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0) {
+      e.preventDefault(); document.body.classList.add('filedrag');
+    }
+  });
+  window.addEventListener('dragleave', function (e) { if (!e.relatedTarget) document.body.classList.remove('filedrag'); });
+  window.addEventListener('drop', function (e) {
+    document.body.classList.remove('filedrag');
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) { e.preventDefault(); addFiles(e.dataTransfer.files); }
+  });
+  window.addEventListener('paste', function (e) {
+    if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length) addFiles(e.clipboardData.files);
+  });
+
+  document.getElementById('addTier').addEventListener('click', function () {
+    if (state.tiers.length >= MAX_TIERS) return;
+    var n = state.tiers.length;
+    syncFromDom();
+    state.tiers.push({ id: 't' + (state.nextTier++), name: LETTERS[n] || String(n + 1), color: n % COLORS.length, items: [] });
+    save(); render();
+  });
+
+  /* ---------- title ---------- */
+  titleEl.addEventListener('input', function () { state.title = titleEl.value; save(); renderLists(); });
+
+  document.getElementById('listSelect').addEventListener('change', function (e) { openList(e.target.value); });
+  document.getElementById('newList').addEventListener('click', function () {
+    var id = 'l' + (store.nextList++);
+    store.lists[id] = blank();
+    store.order.push(id);
+    openList(id);
+    titleEl.focus(); titleEl.select();
+  });
+
+  /* ---------- two-step buttons ---------- */
+  function twoStep(btn, armedLabel, action) {
+    var idle = btn.textContent, timer = null;
+    btn.addEventListener('click', function () {
+      if (btn.classList.contains('armed')) {
+        clearTimeout(timer);
+        btn.classList.remove('armed'); btn.textContent = idle;
+        action();
+        return;
+      }
+      btn.classList.add('armed'); btn.textContent = armedLabel;
+      timer = setTimeout(function () { btn.classList.remove('armed'); btn.textContent = idle; }, 3000);
+    });
+  }
+  twoStep(document.getElementById('delList'), 'Точно удалить лист?', function () {
+    if (store.order.length <= 1) return;
+    var i = store.order.indexOf(store.current);
+    delete store.lists[store.current];
+    store.order.splice(i, 1);
+    openList(store.order[Math.max(0, i - 1)]);
+  });
+  twoStep(document.getElementById('clearBtn'), 'Удалить все карточки?', function () {
+    state.items = {};
+    state.tiers.forEach(function (t) { t.items = []; });
+    state.pool = [];
+    save(); render();
+  });
+  twoStep(document.getElementById('resetBtn'), 'Заменить примерами?', function () {
+    state = sample(); store.lists[store.current] = state; save(); render();
+  });
+
+  /* ---------- drag and drop (pointer events: mouse and touch) ---------- */
+  var drag = null;
+
+  document.addEventListener('pointerdown', function (e) {
+    if (e.button > 0 || document.body.classList.contains('view-mode')) return;
+    var el = e.target.closest ? e.target.closest('.item') : null;
+    if (!el || el.classList.contains('ghost')) return;
+    drag = { el: el, sx: e.clientX, sy: e.clientY, started: false, ghost: null, ox: 0, oy: 0, overTrash: false };
+  });
+
+  function startDrag(e) {
+    var r = drag.el.getBoundingClientRect();
+    drag.ox = e.clientX - r.left;
+    drag.oy = e.clientY - r.top;
+    var g = drag.el.cloneNode(true);
+    g.classList.add('ghost');
+    g.style.width = r.width + 'px';
+    g.style.height = r.height + 'px';
+    document.body.appendChild(g);
+    drag.ghost = g;
+    drag.el.classList.add('is-drag');
+    document.body.classList.add('dragging');
+    drag.started = true;
+  }
+
+  function clearOver() {
+    document.querySelectorAll('.zone.over, .trash.over').forEach(function (z) { z.classList.remove('over'); });
+  }
+
+  function place(zone, x, y) {
+    var el = drag.el, before = null;
+    var kids = Array.prototype.filter.call(zone.children, function (c) { return c !== el && c.classList.contains('item'); });
+    for (var i = 0; i < kids.length; i++) {
+      var r = kids[i].getBoundingClientRect();
+      if (y < r.top || (y <= r.bottom && x < r.left + r.width / 2)) { before = kids[i]; break; }
+    }
+    if (el.parentNode !== zone || el.nextElementSibling !== before) zone.insertBefore(el, before);
+  }
+
+  document.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    if (!drag.started) {
+      if (Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 6) return;
+      startDrag(e);
+    }
+    e.preventDefault();
+    drag.ghost.style.transform = 'translate(' + (e.clientX - drag.ox) + 'px,' + (e.clientY - drag.oy) + 'px) scale(1.05)';
+    var under = document.elementFromPoint(e.clientX, e.clientY);
+    var zone = under && under.closest ? under.closest('[data-zone]') : null;
+    clearOver();
+    drag.overTrash = false;
+    if (!zone) return;
+    zone.classList.add('over');
+    if (zone.dataset.zone === 'trash') { drag.overTrash = true; return; }
+    place(zone, e.clientX, e.clientY);
+  }, { passive: false });
+
+  function endDrag() {
+    if (!drag) return;
+    var d = drag; drag = null;
+    if (!d.started) return;
+    d.ghost.remove();
+    document.body.classList.remove('dragging');
+    clearOver();
+    if (d.overTrash) {
+      var id = d.el.dataset.id;
+      d.el.remove();
+      delete state.items[id];
+    }
+    syncFromDom();
+    save(); render();
+  }
+  document.addEventListener('pointerup', endDrag);
+  document.addEventListener('pointercancel', endDrag);
+
+  /* ---------- view mode: only the tier list ---------- */
+  var exitBtn = document.getElementById('exitView');
+  var exitTimer = null;
+  function setView(on) {
+    document.body.classList.toggle('view-mode', on);
+    document.getElementById('viewTitle').textContent = state.title || '';
+    exitBtn.classList.remove('show');
+    window.scrollTo(0, 0);
+  }
+  document.getElementById('viewBtn').addEventListener('click', function () {
+    setView(true);
+    exitBtn.classList.add('show');
+    clearTimeout(exitTimer);
+    exitTimer = setTimeout(function () { exitBtn.classList.remove('show'); }, 2500);
+  });
+  exitBtn.addEventListener('click', function () { setView(false); });
+  document.addEventListener('click', function (e) {
+    if (!document.body.classList.contains('view-mode') || e.target === exitBtn) return;
+    exitBtn.classList.add('show');
+    clearTimeout(exitTimer);
+    exitTimer = setTimeout(function () { exitBtn.classList.remove('show'); }, 2500);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && document.body.classList.contains('view-mode')) setView(false);
+  });
+
+  /* ---------- export as picture ---------- */
+  var FONT_DISPLAY = '"Unbounded", "Onest", system-ui, sans-serif';
+  var FONT_BODY = '"Onest", system-ui, -apple-system, "Segoe UI", sans-serif';
+
+  function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function loadImg(src) {
+    return new Promise(function (resolve) {
+      var im = new Image();
+      im.onload = function () { resolve(im); };
+      im.onerror = function () { resolve(null); };
+      im.src = src;
+    });
+  }
+  function rrect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+  function fitText(ctx, text, maxW, maxH, start, weight, family) {
+    var words = String(text).split(/\s+/).filter(Boolean);
+    if (!words.length) return { size: start, lines: [] };
+    function layout(size, allowBreak) {
+      ctx.font = weight + ' ' + size + 'px ' + family;
+      var lines = [], cur = '', bad = false;
+      words.forEach(function (w) {
+        var test = cur ? cur + ' ' + w : w;
+        if (ctx.measureText(test).width <= maxW) { cur = test; return; }
+        if (cur) { lines.push(cur); cur = ''; }
+        if (ctx.measureText(w).width <= maxW) { cur = w; return; }
+        if (!allowBreak) { bad = true; cur = w; return; }
+        var part = '';
+        for (var i = 0; i < w.length; i++) {
+          if (part && ctx.measureText(part + w[i]).width > maxW) { lines.push(part); part = ''; }
+          part += w[i];
+        }
+        cur = part;
+      });
+      if (cur) lines.push(cur);
+      return { lines: lines, bad: bad };
+    }
+    for (var size = start; size >= 11; size--) {
+      var r = layout(size, false);
+      if (!r.bad && r.lines.length * size * 1.15 <= maxH) return { size: size, lines: r.lines };
+    }
+    return { size: 11, lines: layout(11, true).lines };
+  }
+  function drawText(ctx, fit, cx, cy, family, weight, color) {
+    var lh = fit.size * 1.15;
+    ctx.font = weight + ' ' + fit.size + 'px ' + family;
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    var y0 = cy - (fit.lines.length * lh) / 2 + lh / 2;
+    fit.lines.forEach(function (ln, i) { ctx.fillText(ln, cx, y0 + i * lh); });
+  }
+
+  function buildCanvas() {
+    var W = 1000, M = 24, labelW = 170, card = 110, gap = 8, pad = 8;
+    var titleH = state.title ? 84 : 0;
+    var areaW = W - 2 * M - labelW;
+    var perRow = Math.max(1, Math.floor((areaW - 2 * pad + gap) / (card + gap)));
+    var rows = state.tiers.map(function (t) {
+      var ids = t.items.filter(function (id) { return state.items[id]; });
+      var n = Math.max(1, Math.ceil(ids.length / perRow));
+      return { t: t, ids: ids, h: Math.max(card + 2 * pad, n * card + (n - 1) * gap + 2 * pad) };
+    });
+    var H = 2 * M + titleH + rows.reduce(function (sum, r) { return sum + r.h + 6; }, 0) - 6;
+    var imgs = {}, jobs = [];
+    rows.forEach(function (r) {
+      r.ids.forEach(function (id) {
+        if (state.items[id].img) jobs.push(loadImg(state.items[id].img).then(function (im) { imgs[id] = im; }));
+      });
+    });
+    if (document.fonts && document.fonts.ready) jobs.push(document.fonts.ready);
+    return Promise.all(jobs).then(function () {
+      var S = 2, c = document.createElement('canvas');
+      c.width = W * S; c.height = H * S;
+      var ctx = c.getContext('2d');
+      ctx.scale(S, S);
+      var bg = cssVar('--bg'), surface = cssVar('--surface'), fg = cssVar('--fg'), line = cssVar('--line'), tile = cssVar('--tile'), tierFg = cssVar('--tier-fg');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      if (titleH) {
+        var tf = fitText(ctx, state.title, W - 2 * M, 60, 40, 700, FONT_DISPLAY);
+        ctx.font = '700 ' + tf.size + 'px ' + FONT_DISPLAY;
+        ctx.fillStyle = fg; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+        ctx.fillText(tf.lines.join(' '), M, M + 34);
+      }
+      var y = M + titleH;
+      rows.forEach(function (r) {
+        var color = cssVar(COLORS[r.t.color % COLORS.length].slice(4, -1));
+        ctx.save();
+        rrect(ctx, M, y, W - 2 * M, r.h, 10); ctx.fillStyle = surface; ctx.fill(); ctx.clip();
+        ctx.fillStyle = color; ctx.fillRect(M, y, labelW, r.h);
+        ctx.restore();
+        rrect(ctx, M, y, W - 2 * M, r.h, 10); ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.stroke();
+        var nf = fitText(ctx, r.t.name, labelW - 24, r.h - 24, 46, 700, FONT_DISPLAY);
+        drawText(ctx, nf, M + labelW / 2, y + r.h / 2, FONT_DISPLAY, 700, tierFg);
+        r.ids.forEach(function (id, i) {
+          var x = M + labelW + pad + (i % perRow) * (card + gap);
+          var yy = y + pad + Math.floor(i / perRow) * (card + gap);
+          var data = state.items[id];
+          if (data.img && imgs[id]) {
+            ctx.save(); rrect(ctx, x, yy, card, card, 8); ctx.clip();
+            ctx.drawImage(imgs[id], x, yy, card, card); ctx.restore();
+          } else {
+            rrect(ctx, x, yy, card, card, 8); ctx.fillStyle = tile; ctx.fill();
+            var cf = fitText(ctx, data.text || '', card - 16, card - 16, 24, 600, FONT_BODY);
+            drawText(ctx, cf, x + card / 2, yy + card / 2, FONT_BODY, 600, fg);
+          }
+          rrect(ctx, x, yy, card, card, 8); ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.stroke();
+        });
+        y += r.h + 6;
+      });
+      return c;
+    });
+  }
+
+  document.getElementById('shotBtn').addEventListener('click', function () {
+    buildCanvas().then(function (canvas) {
+      var url = canvas.toDataURL('image/png');
+      var box = document.createElement('div');
+      box.className = 'shot';
+      var img = document.createElement('img');
+      img.src = url; img.alt = 'Тир-лист картинкой';
+      var hint = document.createElement('p');
+      hint.textContent = 'Если «Сохранить» не сработало, удерживайте картинку или сделайте скриншот.';
+      var actions = document.createElement('div');
+      actions.className = 'actions';
+      var save = document.createElement('button');
+      save.type = 'button'; save.className = 'primary'; save.textContent = 'Сохранить';
+      save.addEventListener('click', function () {
+        if (window.Android && window.Android.savePng) { window.Android.savePng(url.split(',')[1]); return; }
+        var a = document.createElement('a');
+        a.href = url; a.download = (state.title || 'tirlist').replace(/[^\wа-яё-]+/gi, '_') + '.png';
+        document.body.appendChild(a); a.click(); a.remove();
+      });
+      var close = document.createElement('button');
+      close.type = 'button'; close.textContent = 'Закрыть';
+      close.addEventListener('click', function () { box.remove(); });
+      actions.appendChild(save); actions.appendChild(close);
+      box.appendChild(img); box.appendChild(hint); box.appendChild(actions);
+      document.body.appendChild(box);
+    });
+  });
+
+  /* ---------- dismissible hints ---------- */
+  var NOTES_KEY = 'tierlist-notes';
+  var closedNotes = {};
+  try { closedNotes = JSON.parse(localStorage.getItem(NOTES_KEY)) || {}; } catch (e) { closedNotes = {}; }
+  Array.prototype.forEach.call(document.querySelectorAll('.note'), function (note) {
+    var key = note.dataset.note;
+    if (closedNotes[key]) note.hidden = true;
+    note.querySelector('.note-close').addEventListener('click', function () {
+      note.hidden = true;
+      closedNotes[key] = true;
+      try { localStorage.setItem(NOTES_KEY, JSON.stringify(closedNotes)); } catch (e) { /* storage unavailable */ }
+    });
+  });
+
+  /* ---------- theme: auto / light / dark ---------- */
+  var THEME_KEY = 'tierlist-theme';
+  var THEMES = ['auto', 'light', 'dark'];
+  var THEME_LABEL = { auto: 'авто', light: 'светлая', dark: 'тёмная' };
+  var themeBtn = document.getElementById('themeBtn');
+  var theme = 'auto';
+  try { theme = localStorage.getItem(THEME_KEY) || 'auto'; } catch (e) { theme = 'auto'; }
+  if (THEMES.indexOf(theme) < 0) theme = 'auto';
+
+  function applyTheme() {
+    var root = document.documentElement;
+    if (theme !== 'auto') root.setAttribute('data-theme', theme);
+    themeBtn.textContent = 'Тема: ' + THEME_LABEL[theme];
+  }
+  themeBtn.addEventListener('click', function () {
+    theme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
+    if (theme === 'auto') document.documentElement.removeAttribute('data-theme');
+    applyTheme();
+    try { localStorage.setItem(THEME_KEY, theme); } catch (e) { /* storage unavailable */ }
+  });
+  applyTheme();
+
+  render();
+})();
+</script>
+</body>
+</html>
